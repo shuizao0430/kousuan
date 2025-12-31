@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+        content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="除法口诀闪卡">
+    <title>除法口诀肌肉记忆闪卡</title>
+    <style>
+        :root {
+            --bg-color: #F0F4F8;
+            --text-color: #2D3748;
+            --accent-color: #4A90E2;
+            --progress-bg: #E2E8F0;
+            --answer-color: #E53E3E;
+            --button-bg: #FFFFFF;
+            --button-active: #EDF2F7;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        /* 进度条 */
+        .progress-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 12px;
+            background-color: var(--progress-bg);
+            z-index: 100;
+        }
+
+        .progress-bar {
+            height: 100%;
+            width: 0%;
+            background-color: var(--accent-color);
+            transition: width 0.1s linear;
+        }
+
+        /* 主体内容 */
+        .card-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            width: 100%;
+            padding: 20px;
+        }
+
+        .formula {
+            font-size: 20vw;
+            font-weight: 800;
+            text-align: center;
+            transition: transform 0.3s ease, opacity 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5em;
+        }
+
+        .answer {
+            color: var(--answer-color);
+            transition: opacity 0.2s ease;
+            min-width: 1.2em;
+            text-align: left;
+        }
+
+        .hidden {
+            opacity: 0;
+            visibility: hidden;
+        }
+
+        /* 控制按钮 */
+        .controls {
+            padding-bottom: env(safe-area-inset-bottom, 20px);
+            margin-bottom: 40px;
+            display: flex;
+            gap: 30px;
+        }
+
+        .btn {
+            min-width: 180px;
+            height: 90px;
+            border-radius: 45px;
+            border: none;
+            background-color: var(--button-bg);
+            color: var(--text-color);
+            font-size: 24px;
+            font-weight: 600;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.05);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            transition: all 0.2s active;
+        }
+
+        .btn:active {
+            transform: scale(0.95);
+            background-color: var(--button-active);
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.03);
+        }
+
+        .btn-start {
+            color: #48BB78;
+        }
+
+        .btn-pause {
+            color: #F56565;
+        }
+
+        /* 动画状态 */
+        .fade-in {
+            animation: fadeIn 0.5s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: scale(0.95);
+            }
+
+            to {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+
+        /* iPad 适配优化 */
+        @media (orientation: landscape) {
+            .formula {
+                font-size: 15vw;
+            }
+        }
+
+        @media screen and (min-width: 1024px) {
+            .formula {
+                font-size: 180px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="progress-container">
+        <div id="progressBar" class="progress-bar"></div>
+    </div>
+
+    <div class="card-container">
+        <div id="formulaDisplay" class="formula">
+            <span id="questionText">点击开始</span><span id="answerText" class="answer hidden"></span>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button id="startBtn" class="btn btn-start">开始 / 继续</button>
+        <button id="pauseBtn" class="btn btn-pause" style="display: none;">暂停</button>
+    </div>
+
+    <script>
+        const data = [
+            "24÷6", "24÷4", "24÷8", "24÷3", "25÷5", "27÷3", "28÷4", "30÷5",
+            "30÷6", "32÷4", "32÷8", "35÷5", "35÷7", "36÷4", "36÷6", "36÷9",
+            "40÷5", "40÷8", "42÷6", "42÷7", "45÷5", "45÷9", "48÷6", "48÷8",
+            "49÷7", "54÷6", "54÷9", "56÷7", "56÷8", "63÷7", "63÷9", "64÷8",
+            "72÷8", "72÷9", "81÷9"
+        ];
+
+        let isRunning = false;
+        let startTime = 0;
+        let elapsedTime = 0;
+        let lastCycleCount = 0;
+        let progressInterval = null;
+
+        const CYCLE_TIME = 5000;
+        const QUESTION_TIME = 3000;
+
+        const questionText = document.getElementById('questionText');
+        const answerText = document.getElementById('answerText');
+        const progressBar = document.getElementById('progressBar');
+        const startBtn = document.getElementById('startBtn');
+        const pauseBtn = document.getElementById('pauseBtn');
+        const formulaDisplay = document.getElementById('formulaDisplay');
+
+        function shuffle(array) {
+            const arr = [...array];
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+        }
+
+        let shuffledData = shuffle(data);
+        let currentIndex = 0;
+
+        function updateDisplay() {
+            const now = Date.now();
+            const totalElapsed = elapsedTime + (now - startTime);
+            const currentPhaseTime = totalElapsed % CYCLE_TIME;
+            const cycleCount = Math.floor(totalElapsed / CYCLE_TIME);
+
+            // 进度条渲染
+            const cycleProgress = currentPhaseTime / CYCLE_TIME;
+            progressBar.style.width = (cycleProgress * 100) + '%';
+
+            // 检查跨越周期
+            if (cycleCount > lastCycleCount) {
+                lastCycleCount = cycleCount;
+                nextQuestion();
+                return;
+            }
+
+            // 题目/答案显示切换
+            if (currentPhaseTime < QUESTION_TIME) {
+                if (!answerText.classList.contains('hidden')) {
+                    answerText.classList.add('hidden');
+                }
+            } else {
+                if (answerText.classList.contains('hidden')) {
+                    answerText.classList.remove('hidden');
+                }
+            }
+        }
+
+        function nextQuestion() {
+            currentIndex++;
+            if (currentIndex >= shuffledData.length) {
+                currentIndex = 0;
+                shuffledData = shuffle(data);
+            }
+            renderCurrent();
+        }
+
+        function renderCurrent() {
+            const item = shuffledData[currentIndex];
+            const parts = item.split('÷');
+            const q = item + " = ";
+            const a = parseInt(parts[0]) / parseInt(parts[1]);
+
+            formulaDisplay.style.opacity = '0';
+            setTimeout(() => {
+                questionText.textContent = q;
+                answerText.textContent = a;
+                answerText.classList.add('hidden');
+                formulaDisplay.style.opacity = '1';
+                formulaDisplay.classList.add('fade-in');
+                setTimeout(() => formulaDisplay.classList.remove('fade-in'), 500);
+            }, 50);
+        }
+
+        function start() {
+            if (isRunning) return;
+            isRunning = true;
+            startTime = Date.now();
+
+            if (elapsedTime === 0) {
+                renderCurrent();
+            }
+
+            progressInterval = setInterval(updateDisplay, 16);
+            startBtn.style.display = 'none';
+            pauseBtn.style.display = 'flex';
+        }
+
+        function pause() {
+            if (!isRunning) return;
+            isRunning = false;
+            elapsedTime += (Date.now() - startTime);
+            clearInterval(progressInterval);
+            startBtn.style.display = 'flex';
+            pauseBtn.style.display = 'none';
+        }
+
+        startBtn.addEventListener('click', start);
+        pauseBtn.addEventListener('click', pause);
+
+        // iPad Touch Optimization
+        document.addEventListener('touchstart', (e) => {
+            if (e.touches.length > 1) e.preventDefault();
+        }, { passive: false });
+
+    </script>
+</body>
+
+</html>
